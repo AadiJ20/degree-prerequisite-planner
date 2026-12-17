@@ -1,4 +1,4 @@
-# degree-prerequisite-planner
+# Degree & Prerequisite Planner
 
 An interactive, zero-dependency web application for mapping college courses, checking prerequisite eligibility, planning upcoming semesters, and modeling GPA scenarios.
 
