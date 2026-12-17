@@ -10,10 +10,6 @@ An interactive, zero-dependency web application for mapping college courses, che
 - **Persistence & Import/Export:** Automatically saves your plan in the browser via `localStorage`, with one-click **JSON** and **CSV** export, **JSON** import, and sample data reset.
 - **Course Management:** Full add, edit, delete, search, and status filtering across a responsive dark/light dashboard.
 
-## Screenshots
-
-*(Add screenshots of the Prerequisite Graph and GPA Calculator here once uploaded to your repo.)*
-
 ## How to Run
 
 No installation, build tools, or backend server required:
