@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Degree & Prerequisite Planner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: { 850: '#151e2e', 950: '#0b0f19' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .edge-path { transition: stroke 0.2s, stroke-width 0.2s, opacity 0.2s; }
+    .node-group { cursor: pointer; transition: transform 0.15s ease, opacity 0.2s ease; }
+    .node-group:hover rect { filter: brightness(1.1); }
+    .dimmed { opacity: 0.22; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen transition-colors duration-200" id="bodyEl">
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white shadow">DF</div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight">DegreeFlow</h1>
+          <p class="text-xs text-slate-400">Degree &amp; Prerequisite Planner</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openCourseModal()" class="px-3 py-1.5 text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition">+ Add Course</button>
+        <button onclick="suggestNextSemester()" class="px-3 py-1.5 text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition">Suggest Next Semester</button>
+        <button onclick="exportJSON()" class="px-3 py-1.5 text-sm font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition">Export JSON</button>
+        <button onclick="exportCSV()" class="px-3 py-1.5 text-sm font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition">Export CSV</button>
+        <label class="px-3 py-1.5 text-sm font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition cursor-pointer">
+          Import JSON
+          <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+        </label>
+        <button onclick="resetSampleData()" class="px-3 py-1.5 text-sm font-medium bg-slate-800 hover:bg-rose-900/60 border border-slate-700 text-slate-300 rounded-lg transition">Reset</button>
+        <button onclick="toggleTheme()" id="themeBtn" class="px-2.5 py-1.5 text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition" title="Toggle Dark/Light Mode">☀️</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- KPI Strip -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400 uppercase tracking-wider">Cumulative GPA</div>
+        <div class="text-2xl font-bold mt-1 text-indigo-400" id="statCumGpa">0.000</div>
+        <div class="text-xs text-slate-500 mt-1" id="statGradedCredits">0 graded credits</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400 uppercase tracking-wider">Major GPA</div>
+        <div class="text-2xl font-bold mt-1 text-emerald-400" id="statMajorGpa">0.000</div>
+        <div class="text-xs text-slate-500 mt-1" id="statMajorCredits">0 major credits</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400 uppercase tracking-wider">Completed Credits</div>
+        <div class="text-2xl font-bold mt-1 text-sky-400" id="statCompleted">0</div>
+        <div class="text-xs text-slate-500 mt-1" id="statTotalPlanned">of 0 planned credits</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400 uppercase tracking-wider">Unlocked Courses</div>
+        <div class="text-2xl font-bold mt-1 text-amber-400" id="statUnlocked">0</div>
+        <div class="text-xs text-slate-500 mt-1">ready to take next</div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <div class="flex border-b border-slate-800 gap-6 text-sm font-medium">
+      <button onclick="switchTab('graph')" id="tabBtn-graph" class="pb-2.5 border-b-2 border-indigo-500 text-indigo-400">Prerequisite Graph</button>
+      <button onclick="switchTab('courses')" id="tabBtn-courses" class="pb-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200">Courses &amp; Semesters</button>
+      <button onclick="switchTab('gpa')" id="tabBtn-gpa" class="pb-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200">GPA &amp; What-If Calculator</button>
+    </div>
+
+    <!-- TAB 1: Prerequisite Graph -->
+    <section id="tab-graph" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span>Completed</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-sky-500 inline-block"></span>In Progress</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-500 inline-block"></span>Unlocked</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-600 inline-block"></span>Locked</span>
+          </div>
+          <button onclick="clearSelection()" class="text-xs text-slate-400 hover:text-white">Clear highlight</button>
+        </div>
+        <div class="overflow-auto border border-slate-800 rounded-lg bg-slate-950/60" style="min-height: 460px;">
+          <svg id="prereqSvg" width="900" height="520" viewBox="0 0 900 520" class="w-full h-auto"></svg>
+        </div>
+      </div>
+
+      <!-- Course Detail Panel -->
+      <aside class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between" id="detailPanel">
+        <div>
+          <h2 class="text-base font-semibold mb-1">Course Inspector</h2>
+          <p class="text-xs text-slate-400 mb-4">Click any course node in the graph to inspect prerequisites, dependent courses, and status.</p>
+          <div id="detailContent" class="text-sm text-slate-400 italic">No course selected.</div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- TAB 2: Courses & Semesters -->
+    <section id="tab-courses" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <input type="text" id="searchInput" oninput="renderCourseTable()" placeholder="Search by code, title, or semester..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm w-full sm:w-80 focus:outline-none focus:border-indigo-500" />
+        <select id="statusFilter" onchange="renderCourseTable()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500">
+          <option value="All">All Statuses</option>
+          <option value="Completed">Completed</option>
+          <option value="In Progress">In Progress</option>
+          <option value="Unlocked">Unlocked (Planned)</option>
+          <option value="Locked">Locked (Planned)</option>
+        </select>
+      </div>
+
+      <div class="overflow-x-auto bg-slate-900 border border-slate-800 rounded-xl">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-850 text-slate-400 text-xs uppercase border-b border-slate-800">
+            <tr>
+              <th class="px-4 py-3">Code</th>
+              <th class="px-4 py-3">Title</th>
+              <th class="px-4 py-3">Credits</th>
+              <th class="px-4 py-3">Semester</th>
+              <th class="px-4 py-3">Prerequisites</th>
+              <th class="px-4 py-3">Status</th>
+              <th class="px-4 py-3">Grade</th>
+              <th class="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="courseTableBody" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: GPA & What-If Calculator -->
+    <section id="tab-gpa" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- What-If Simulator -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-semibold">What-If Grade Simulator</h2>
+          <p class="text-xs text-slate-400">Select hypothetical grades for upcoming or in-progress courses to preview your projected GPA.</p>
+        </div>
+        <div id="whatIfList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+        <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+          <div>
+            <div class="text-xs text-slate-400">Projected Cumulative GPA</div>
+            <div class="text-xl font-bold text-indigo-400" id="projectedGpa">0.000</div>
+          </div>
+          <button onclick="resetWhatIf()" class="px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg">Reset What-If</button>
+        </div>
+      </div>
+
+      <!-- Target GPA Solver -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-semibold">Target GPA Solver</h2>
+          <p class="text-xs text-slate-400">Calculate the average GPA you need across future credits to hit your goal.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Target Cumulative GPA</label>
+            <input type="number" id="targetGpaInput" step="0.01" min="0" max="4" value="3.20" oninput="solveTargetGpa()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Future Graded Credits</label>
+            <input type="number" id="futureCreditsInput" step="1" min="1" value="15" oninput="solveTargetGpa()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div id="targetGpaResult" class="p-4 rounded-lg bg-slate-950 border border-slate-800 text-sm"></div>
+
+        <div class="pt-2">
+          <h3 class="text-sm font-semibold mb-2">GPA Breakdown by Semester</h3>
+          <div id="semesterGpaList" class="space-y-2 text-sm"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Course Modal -->
+  <div id="courseModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <h2 class="text-lg font-bold" id="modalTitle">Add Course</h2>
+      <form id="courseForm" onsubmit="saveCourse(event)" class="space-y-3 text-sm">
+        <input type="hidden" id="editOriginalCode" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Course Code *</label>
+            <input required type="text" id="fieldCode" placeholder="e.g. CSE 3318" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Credits *</label>
+            <input required type="number" id="fieldCredits" min="1" max="6" value="3" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Course Title *</label>
+          <input required type="text" id="fieldTitle" placeholder="e.g. Algorithms & Data Structures" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Semester</label>
+            <input type="text" id="fieldSemester" placeholder="e.g. Spring 2027" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Status</label>
+            <select id="fieldStatus" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+              <option value="Planned">Planned</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Grade</label>
+            <select id="fieldGrade" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+              <option value="">— None —</option>
+              <option value="A">A (4.0)</option>
+              <option value="B">B (3.0)</option>
+              <option value="C">C (2.0)</option>
+              <option value="D">D (1.0)</option>
+              <option value="F">F (0.0)</option>
+            </select>
+          </div>
+          <div class="flex items-end pb-2">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="fieldMajor" checked class="w-4 h-4 accent-indigo-600" />
+              <span class="text-xs text-slate-300">Counts toward Major GPA</span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Prerequisites (comma-separated codes)</label>
+          <input type="text" id="fieldPrereqs" placeholder="e.g. CSE 1320, MATH 2413" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        </div>
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" onclick="closeCourseModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium">Save Course</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Suggestion Modal -->
+  <div id="suggestModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-md p-6 space-y-4">
+      <h2 class="text-lg font-bold">Suggested Next Semester</h2>
+      <div class="flex items-center gap-3 text-sm">
+        <label class="text-slate-400">Max Credits:</label>
+        <input type="number" id="maxCreditsInput" value="15" min="3" max="21" onchange="suggestNextSemester()" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" />
+      </div>
+      <div id="suggestContent" class="space-y-2 text-sm"></div>
+      <div class="flex justify-end">
+        <button onclick="document.getElementById('suggestModal').classList.add('hidden')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const GRADE_POINTS = { A: 4.0, B: 3.0, C: 2.0, D: 1.0, F: 0.0 };
+    const STORAGE_KEY = 'degreeflow_courses_v1';
+
+    const SAMPLE_COURSES = [
+      { code: 'CSE 1310', title: 'Intro to Computers & Programming', credits: 3, semester: 'Fall 2025', status: 'Completed', grade: 'B', isMajor: true, prereqs: [] },
+      { code: 'MATH 2413', title: 'Calculus I', credits: 4, semester: 'Summer 2026', status: 'Completed', grade: 'C', isMajor: false, prereqs: [] },
+      { code: 'CSE 1320', title: 'Intermediate Programming', credits: 3, semester: 'Spring 2026', status: 'Completed', grade: 'B', isMajor: true, prereqs: ['CSE 1310'] },
+      { code: 'CSE 1325', title: 'Object-Oriented Programming', credits: 3, semester: 'Fall 2026', status: 'Completed', grade: 'B', isMajor: true, prereqs: ['CSE 1320'] },
+      { code: 'CSE 2312', title: 'Computer Org & Assembly', credits: 3, semester: 'Fall 2026', status: 'Completed', grade: 'C', isMajor: true, prereqs: ['CSE 1320'] },
+      { code: 'CSE 2315', title: 'Discrete Structures', credits: 3, semester: 'Fall 2026', status: 'Completed', grade: 'B', isMajor: true, prereqs: ['MATH 2413'] },
+      { code: 'PHYS 1443', title: 'General Technical Physics I', credits: 4, semester: 'Fall 2026', status: 'Completed', grade: 'C', isMajor: false, prereqs: ['MATH 2413'] },
+      { code: 'CSE 3318', title: 'Algorithms & Data Structures', credits: 3, semester: 'Spring 2027', status: 'Planned', grade: '', isMajor: true, prereqs: ['CSE 1320', 'CSE 2315'] },
+      { code: 'CSE 3310', title: 'Fundamentals of Software Eng', credits: 3, semester: 'Spring 2027', status: 'Planned', grade: '', isMajor: true, prereqs: ['CSE 1325'] },
+      { code: 'CSE 3320', title: 'Operating Systems', credits: 3, semester: 'Spring 2027', status: 'Planned', grade: '', isMajor: true, prereqs: ['CSE 2312', 'CSE 1320'] },
+      { code: 'CSE 3315', title: 'Theoretical Concepts in CS', credits: 3, semester: 'Spring 2027', status: 'Planned', grade: '', isMajor: true, prereqs: ['CSE 2315'] },
+      { code: 'MATH 2414', title: 'Calculus II', credits: 4, semester: 'Summer 2027', status: 'Planned', grade: '', isMajor: false, prereqs: ['MATH 2413'] },
+      { code: 'PHYS 1444', title: 'General Technical Physics II', credits: 4, semester: 'Fall 2027', status: 'Planned', grade: '', isMajor: false, prereqs: ['PHYS 1443', 'MATH 2414'] },
+      { code: 'CSE 3380', title: 'Linear Algebra for CSE', credits: 3, semester: 'Fall 2027', status: 'Planned', grade: '', isMajor: true, prereqs: ['CSE 2315', 'MATH 2414'] },
+      { code: 'CSE 4380', title: 'Information Security', credits: 3, semester: 'Spring 2028', status: 'Planned', grade: '', isMajor: true, prereqs: ['CSE 3320', 'CSE 3318'] }
+    ];
+
+    let courses = loadCourses();
+    let selectedCode = null;
+    let whatIfGrades = {};
+
+    function loadCourses() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : structuredClone(SAMPLE_COURSES);
+      } catch {
+        return structuredClone(SAMPLE_COURSES);
+      }
+    }
+
+    function saveToStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(courses));
+    }
+
+    function getCourse(code) {
+      return courses.find(c => c.code === code);
+    }
+
+    function isCourseUnlocked(course) {
+      if (course.status === 'Completed' || course.status === 'In Progress') return true;
+      return course.prereqs.every(pCode => {
+        const p = getCourse(pCode);
+        return p && p.status === 'Completed';
+      });
+    }
+
+    function getMissingPrereqs(course) {
+      return course.prereqs.filter(pCode => {
+        const p = getCourse(pCode);
+        return !p || p.status !== 'Completed';
+      });
+    }
+
+    function getEffectiveStatus(course) {
+      if (course.status === 'Completed') return 'Completed';
+      if (course.status === 'In Progress') return 'In Progress';
+      return isCourseUnlocked(course) ? 'Unlocked' : 'Locked';
+    }
+
+    function getDependents(code) {
+      return courses.filter(c => c.prereqs.includes(code)).map(c => c.code);
+    }
+
+    function calcGPA(list, gradeOverride = {}) {
+      let points = 0, credits = 0;
+      list.forEach(c => {
+        const g = gradeOverride[c.code] !== undefined ? gradeOverride[c.code] : c.grade;
+        if (g && GRADE_POINTS[g] !== undefined) {
+          points += GRADE_POINTS[g] * c.credits;
+          credits += c.credits;
+        }
+      });
+      return { gpa: credits ? points / credits : 0, credits, points };
+    }
+
+    function renderAll() {
+      saveToStorage();
+      renderKPIs();
+      renderGraph();
+      renderCourseTable();
+      renderWhatIf();
+      solveTargetGpa();
+      renderSemesterGPAs();
+      if (selectedCode && getCourse(selectedCode)) {
+        renderInspector(selectedCode);
+      } else {
+        selectedCode = null;
+      }
+    }
+
+    function renderKPIs() {
+      const cum = calcGPA(courses);
+      const maj = calcGPA(courses.filter(c => c.isMajor));
+      const completedCredits = courses.filter(c => c.status === 'Completed').reduce((s, c) => s + c.credits, 0);
+      const totalCredits = courses.reduce((s, c) => s + c.credits, 0);
+      const unlockedCount = courses.filter(c => getEffectiveStatus(c) === 'Unlocked').length;
+
+      document.getElementById('statCumGpa').textContent = cum.gpa.toFixed(3);
+      document.getElementById('statGradedCredits').textContent = `${cum.credits} graded credits`;
+      document.getElementById('statMajorGpa').textContent = maj.gpa.toFixed(3);
+      document.getElementById('statMajorCredits').textContent = `${maj.credits} graded major credits`;
+      document.getElementById('statCompleted').textContent = completedCredits;
+      document.getElementById('statTotalPlanned').textContent = `of ${totalCredits} total credits`;
+      document.getElementById('statUnlocked').textContent = unlockedCount;
+    }
+
+    function computeDepths() {
+      const depths = {};
+      function getDepth(code, visited = new Set()) {
+        if (depths[code] !== undefined) return depths[code];
+        if (visited.has(code)) return 0;
+        visited.add(code);
+        const c = getCourse(code);
+        if (!c || c.prereqs.length === 0) return (depths[code] = 0);
+        const maxP = Math.max(...c.prereqs.map(p => getCourse(p) ? getDepth(p, new Set(visited)) + 1 : 0));
+        return (depths[code] = maxP);
+      }
+      courses.forEach(c => getDepth(c.code));
+      return depths;
+    }
+
+    function renderGraph() {
+      const svg = document.getElementById('prereqSvg');
+      svg.innerHTML = '';
+
+      const depths = computeDepths();
+      const columns = {};
+      courses.forEach(c => {
+        const d = depths[c.code] || 0;
+        if (!columns[d]) columns[d] = [];
+        columns[d].push(c);
+      });
+
+      const colKeys = Object.keys(columns).map(Number).sort((a, b) => a - b);
+      const nodeW = 148, nodeH = 54, colGap = 200, rowGap = 78;
+      const padX = 40, padY = 40;
+      const maxRows = Math.max(...Object.values(columns).map(arr => arr.length), 1);
+      const width = Math.max(880, padX * 2 + colKeys.length * colGap);
+      const height = Math.max(460, padY * 2 + maxRows * rowGap);
+      svg.setAttribute('width', width);
+      svg.setAttribute('height', height);
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+      // Arrowhead marker
+      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      defs.innerHTML = `<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" />
+      </marker>
+      <marker id="arrowActive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#818cf8" />
+      </marker>`;
+      svg.appendChild(defs);
+
+      const positions = {};
+      colKeys.forEach((col, ci) => {
+        const arr = columns[col];
+        arr.forEach((c, ri) => {
+          positions[c.code] = { x: padX + ci * colGap, y: padY + ri * rowGap };
+        });
+      });
+
+      const relatedSet = new Set();
+      if (selectedCode) {
+        relatedSet.add(selectedCode);
+        const sel = getCourse(selectedCode);
+        if (sel) sel.prereqs.forEach(p => relatedSet.add(p));
+        getDependents(selectedCode).forEach(d => relatedSet.add(d));
+      }
+
+      // Draw edges
+      courses.forEach(c => {
+        const to = positions[c.code];
+        c.prereqs.forEach(pCode => {
+          const from = positions[pCode];
+          if (!from || !to) return;
+          const x1 = from.x + nodeW;
+          const y1 = from.y + nodeH / 2;
+          const x2 = to.x;
+          const y2 = to.y + nodeH / 2;
+          const mx = (x1 + x2) / 2;
+
+          const isHighlighted = selectedCode && (c.code === selectedCode || pCode === selectedCode);
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2 - 2} ${y2}`);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', isHighlighted ? '#818cf8' : '#475569');
+          path.setAttribute('stroke-width', isHighlighted ? '2.5' : '1.5');
+          path.setAttribute('marker-end', isHighlighted ? 'url(#arrowActive)' : 'url(#arrow)');
+          if (selectedCode && !isHighlighted) path.setAttribute('class', 'edge-path dimmed');
+          else path.setAttribute('class', 'edge-path');
+          svg.appendChild(path);
+        });
+      });
+
+      const statusColors = {
+        Completed: { fill: '#064e3b', stroke: '#10b981', badge: '#34d399' },
+        'In Progress': { fill: '#0c4a6e', stroke: '#0ea5e9', badge: '#38bdf8' },
+        Unlocked: { fill: '#451a03', stroke: '#f59e0b', badge: '#fbbf24' },
+        Locked: { fill: '#1e293b', stroke: '#475569', badge: '#94a3b8' }
+      };
+
+      // Draw nodes
+      courses.forEach(c => {
+        const pos = positions[c.code];
+        const status = getEffectiveStatus(c);
+        const col = statusColors[status];
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('transform', `translate(${pos.x}, ${pos.y})`);
+        g.setAttribute('class', `node-group ${selectedCode && !relatedSet.has(c.code) ? 'dimmed' : ''}`);
+        g.onclick = () => selectCourse(c.code);
+
+        const isSel = selectedCode === c.code;
+        g.innerHTML = `
+          <rect width="${nodeW}" height="${nodeH}" rx="8" fill="${col.fill}" stroke="${isSel ? '#a5b4fc' : col.stroke}" stroke-width="${isSel ? '3' : '1.5'}" />
+          <text x="10" y="21" fill="#f8fafc" font-size="12" font-weight="700">${c.code}</text>
+          <text x="${nodeW - 10}" y="21" text-anchor="end" fill="${col.badge}" font-size="10" font-weight="600">${c.grade || status}</text>
+          <text x="10" y="40" fill="#cbd5e1" font-size="10">${c.title.length > 21 ? c.title.slice(0, 20) + '…' : c.title}</text>
+        `;
+        svg.appendChild(g);
+      });
+    }
+
+    function selectCourse(code) {
+      selectedCode = code;
+      renderGraph();
+      renderInspector(code);
+    }
+
+    function clearSelection() {
+      selectedCode = null;
+      renderGraph();
+      document.getElementById('detailContent').innerHTML = '<span class="italic text-slate-400">No course selected.</span>';
+    }
+
+    function renderInspector(code) {
+      const c = getCourse(code);
+      if (!c) return;
+      const status = getEffectiveStatus(c);
+      const missing = getMissingPrereqs(c);
+      const dependents = getDependents(c.code);
+
+      document.getElementById('detailContent').innerHTML = `
+        <div class="space-y-4 not-italic">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-lg font-bold text-white">${c.code}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200">${status}</span>
+            </div>
+            <div class="text-slate-300 font-medium">${c.title}</div>
+            <div class="text-xs text-slate-400 mt-1">${c.credits} credits • ${c.semester || 'Unscheduled'} • ${c.isMajor ? 'Major Course' : 'General/Support'}</div>
+          </div>
+
+          <div>
+            <div class="text-xs uppercase text-slate-400 mb-1">Prerequisites</div>
+            ${c.prereqs.length === 0 ? '<div class="text-xs text-slate-500">None</div>' :
+              `<div class="flex flex-wrap gap-1.5">${c.prereqs.map(p => {
+                const isMiss = missing.includes(p);
+                return `<span class="text-xs px-2 py-0.5 rounded ${isMiss ? 'bg-rose-900/50 text-rose-300 border border-rose-700' : 'bg-emerald-900/50 text-emerald-300 border border-emerald-700'}">${p}${isMiss ? ' (missing)' : ' ✓'}</span>`;
+              }).join('')}</div>`}
+          </div>
+
+          <div>
+            <div class="text-xs uppercase text-slate-400 mb-1">Unlocks</div>
+            ${dependents.length === 0 ? '<div class="text-xs text-slate-500">No dependent courses</div>' :
+              `<div class="flex flex-wrap gap-1.5">${dependents.map(d => `<span class="text-xs px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200">${d}</span>`).join('')}</div>`}
+          </div>
+
+          <div class="flex gap-2 pt-2 border-t border-slate-800">
+            <button onclick="openCourseModal('${c.code}')" class="flex-1 px-3 py-1.5 text-xs bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium">Edit</button>
+            <button onclick="deleteCourse('${c.code}')" class="flex-1 px-3 py-1.5 text-xs bg-slate-800 hover:bg-rose-900/70 border border-slate-700 text-rose-300 rounded-lg">Delete</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCourseTable() {
+      const q = (document.getElementById('searchInput').value || '').toLowerCase();
+      const filter = document.getElementById('statusFilter').value;
+      const tbody = document.getElementById('courseTableBody');
+
+      const filtered = courses.filter(c => {
+        const eff = getEffectiveStatus(c);
+        const matchQ = c.code.toLowerCase().includes(q) || c.title.toLowerCase().includes(q) || (c.semester || '').toLowerCase().includes(q);
+        const matchF = filter === 'All' || eff === filter;
+        return matchQ && matchF;
+      });
+
+      const badges = {
+        Completed: 'bg-emerald-900/50 text-emerald-300 border-emerald-700',
+        'In Progress': 'bg-sky-900/50 text-sky-300 border-sky-700',
+        Unlocked: 'bg-amber-900/50 text-amber-300 border-amber-700',
+        Locked: 'bg-slate-800 text-slate-400 border-slate-700'
+      };
+
+      tbody.innerHTML = filtered.map(c => {
+        const eff = getEffectiveStatus(c);
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="px-4 py-3 font-semibold text-white whitespace-nowrap">${c.code}</td>
+            <td class="px-4 py-3 text-slate-300">${c.title}</td>
+            <td class="px-4 py-3">${c.credits}</td>
+            <td class="px-4 py-3 text-slate-400 whitespace-nowrap">${c.semester || '—'}</td>
+            <td class="px-4 py-3 text-xs text-slate-400">${c.prereqs.length ? c.prereqs.join(', ') : 'None'}</td>
+            <td class="px-4 py-3"><span class="text-xs px-2 py-0.5 rounded-full border ${badges[eff]}">${eff}</span></td>
+            <td class="px-4 py-3 font-medium">${c.grade || '—'}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+              <button onclick="openCourseModal('${c.code}')" class="text-xs text-indigo-400 hover:text-indigo-300">Edit</button>
+              <button onclick="deleteCourse('${c.code}')" class="text-xs text-rose-400 hover:text-rose-300">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderWhatIf() {
+      const upcoming = courses.filter(c => c.status !== 'Completed');
+      const container = document.getElementById('whatIfList');
+      if (upcoming.length === 0) {
+        container.innerHTML = '<div class="text-xs text-slate-500 italic">No upcoming or in-progress courses to simulate.</div>';
+      } else {
+        container.innerHTML = upcoming.map(c => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-sm">
+            <div>
+              <div class="font-medium text-white">${c.code} <span class="text-xs text-slate-400">(${c.credits} cr)</span></div>
+              <div class="text-xs text-slate-400">${c.title}</div>
+            </div>
+            <select onchange="setWhatIf('${c.code}', this.value)" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs">
+              <option value="">Skip</option>
+              ${['A','B','C','D','F'].map(g => `<option value="${g}" ${whatIfGrades[c.code] === g ? 'selected' : ''}>${g}</option>`).join('')}
+            </select>
+          </div>
+        `).join('');
+      }
+      const proj = calcGPA(courses, whatIfGrades);
+      document.getElementById('projectedGpa').textContent = proj.gpa.toFixed(3);
+    }
+
+    function setWhatIf(code, grade) {
+      if (grade) whatIfGrades[code] = grade;
+      else delete whatIfGrades[code];
+      const proj = calcGPA(courses, whatIfGrades);
+      document.getElementById('projectedGpa').textContent = proj.gpa.toFixed(3);
+    }
+
+    function resetWhatIf() {
+      whatIfGrades = {};
+      renderWhatIf();
+    }
+
+    function solveTargetGpa() {
+      const target = parseFloat(document.getElementById('targetGpaInput').value) || 0;
+      const futureCr = parseFloat(document.getElementById('futureCreditsInput').value) || 1;
+      const current = calcGPA(courses);
+      const neededPoints = target * (current.credits + futureCr) - current.points;
+      const neededGpa = neededPoints / futureCr;
+
+      const box = document.getElementById('targetGpaResult');
+      if (neededGpa > 4.0) {
+        box.innerHTML = `To reach <strong>${target.toFixed(2)}</strong> in <strong>${futureCr}</strong> credits, you would need a <strong class="text-rose-400">${neededGpa.toFixed(3)}</strong> average (above 4.0 — try adding more credits).`;
+      } else if (neededGpa <= 0) {
+        box.innerHTML = `You have already locked in a GPA above <strong>${target.toFixed(2)}</strong>!`;
+      } else {
+        box.innerHTML = `To reach <strong>${target.toFixed(2)}</strong> in <strong>${futureCr}</strong> credits, you need an average GPA of <strong class="text-emerald-400">${neededGpa.toFixed(3)}</strong>.`;
+      }
+    }
+
+    function renderSemesterGPAs() {
+      const groups = {};
+      courses.forEach(c => {
+        if (!c.grade) return;
+        const sem = c.semester || 'Unscheduled';
+        if (!groups[sem]) groups[sem] = [];
+        groups[sem].push(c);
+      });
+      const el = document.getElementById('semesterGpaList');
+      const keys = Object.keys(groups);
+      if (keys.length === 0) {
+        el.innerHTML = '<div class="text-xs text-slate-500">No graded semesters yet.</div>';
+        return;
+      }
+      el.innerHTML = keys.map(sem => {
+        const res = calcGPA(groups[sem]);
+        return `<div class="flex justify-between items-center px-3 py-2 rounded-lg bg-slate-950 border border-slate-800">
+          <span class="text-slate-300">${sem}</span>
+          <span class="font-semibold text-indigo-400">${res.gpa.toFixed(3)} <span class="text-xs text-slate-500">(${res.credits} cr)</span></span>
+        </div>`;
+      }).join('');
+    }
+
+    function suggestNextSemester() {
+      const maxCr = parseInt(document.getElementById('maxCreditsInput').value, 10) || 15;
+      const unlocked = courses
+        .filter(c => getEffectiveStatus(c) === 'Unlocked')
+        .sort((a, b) => getDependents(b.code).length - getDependents(a.code).length);
+
+      let total = 0;
+      const picked = [];
+      for (const c of unlocked) {
+        if (total + c.credits <= maxCr) {
+          picked.push(c);
+          total += c.credits;
+        }
+      }
+      const box = document.getElementById('suggestContent');
+      if (picked.length === 0) {
+        box.innerHTML = '<div class="text-slate-400 italic">No unlocked courses fit within that credit limit.</div>';
+      } else {
+        box.innerHTML = picked.map(c => `
+          <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between items-center">
+            <div>
+              <div class="font-semibold text-white">${c.code} — ${c.title}</div>
+              <div class="text-xs text-slate-400">Unlocks ${getDependents(c.code).length} course(s)</div>
+            </div>
+            <span class="text-xs font-medium text-emerald-400">${c.credits} cr</span>
+          </div>
+        `).join('') + `<div class="text-right text-xs text-slate-400 pt-1">Total: <strong class="text-white">${total} credits</strong></div>`;
+      }
+      document.getElementById('suggestModal').classList.remove('hidden');
+    }
+
+    function openCourseModal(code = null) {
+      const form = document.getElementById('courseForm');
+      form.reset();
+      if (code) {
+        const c = getCourse(code);
+        document.getElementById('modalTitle').textContent = `Edit ${c.code}`;
+        document.getElementById('editOriginalCode').value = c.code;
+        document.getElementById('fieldCode').value = c.code;
+        document.getElementById('fieldCredits').value = c.credits;
+        document.getElementById('fieldTitle').value = c.title;
+        document.getElementById('fieldSemester').value = c.semester || '';
+        document.getElementById('fieldStatus').value = c.status;
+        document.getElementById('fieldGrade').value = c.grade || '';
+        document.getElementById('fieldMajor').checked = c.isMajor;
+        document.getElementById('fieldPrereqs').value = c.prereqs.join(', ');
+      } else {
+        document.getElementById('modalTitle').textContent = 'Add Course';
+        document.getElementById('editOriginalCode').value = '';
+        document.getElementById('fieldMajor').checked = true;
+      }
+      document.getElementById('courseModal').classList.remove('hidden');
+    }
+
+    function closeCourseModal() {
+      document.getElementById('courseModal').classList.add('hidden');
+    }
+
+    function saveCourse(e) {
+      e.preventDefault();
+      const orig = document.getElementById('editOriginalCode').value;
+      const newCourse = {
+        code: document.getElementById('fieldCode').value.trim().toUpperCase(),
+        credits: parseInt(document.getElementById('fieldCredits').value, 10) || 3,
+        title: document.getElementById('fieldTitle').value.trim(),
+        semester: document.getElementById('fieldSemester').value.trim(),
+        status: document.getElementById('fieldStatus').value,
+        grade: document.getElementById('fieldGrade').value,
+        isMajor: document.getElementById('fieldMajor').checked,
+        prereqs: document.getElementById('fieldPrereqs').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
+      };
+
+      if (orig) {
+        const idx = courses.findIndex(c => c.code === orig);
+        if (idx !== -1) courses[idx] = newCourse;
+        if (orig !== newCourse.code) {
+          courses.forEach(c => { c.prereqs = c.prereqs.map(p => p === orig ? newCourse.code : p); });
+        }
+      } else {
+        if (getCourse(newCourse.code)) return alert('A course with that code already exists.');
+        courses.push(newCourse);
+      }
+      closeCourseModal();
+      selectedCode = newCourse.code;
+      renderAll();
+    }
+
+    function deleteCourse(code) {
+      if (!confirm(`Delete ${code}?`)) return;
+      courses = courses.filter(c => c.code !== code);
+      courses.forEach(c => { c.prereqs = c.prereqs.filter(p => p !== code); });
+      if (selectedCode === code) selectedCode = null;
+      renderAll();
+    }
+
+    function switchTab(tab) {
+      ['graph', 'courses', 'gpa'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tabBtn-${t}`);
+        btn.className = t === tab
+          ? 'pb-2.5 border-b-2 border-indigo-500 text-indigo-400'
+          : 'pb-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200';
+      });
+    }
+
+    function exportJSON() {
+      downloadFile('degree-plan.json', JSON.stringify(courses, null, 2), 'application/json');
+    }
+
+    function exportCSV() {
+      const header = 'Code,Title,Credits,Semester,Status,Grade,IsMajor,Prerequisites\n';
+      const rows = courses.map(c =>
+        `"${c.code}","${c.title.replace(/"/g, '""')}",${c.credits},"${c.semester}","${c.status}","${c.grade}",${c.isMajor},"${c.prereqs.join(';')}"`
+      ).join('\n');
+      downloadFile('degree-plan.csv', header + rows, 'text/csv');
+    }
+
+    function downloadFile(name, content, type) {
+      const blob = new Blob([content], { type });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+    }
+
+    function importJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (Array.isArray(data)) {
+            courses = data;
+            renderAll();
+          }
+        } catch {
+          alert('Invalid JSON file.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    function resetSampleData() {
+      if (!confirm('Reset all courses back to the default sample degree plan?')) return;
+      courses = structuredClone(SAMPLE_COURSES);
+      whatIfGrades = {};
+      selectedCode = null;
+      renderAll();
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      const body = document.getElementById('bodyEl');
+      body.className = isDark
+        ? 'bg-slate-950 text-slate-100 min-h-screen transition-colors duration-200'
+        : 'bg-slate-100 text-slate-900 min-h-screen transition-colors duration-200';
+      document.getElementById('themeBtn').textContent = isDark ? '☀️' : '🌙';
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
